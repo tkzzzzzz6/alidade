@@ -305,14 +305,15 @@ def _iso(t: dt.datetime) -> str:
 
 
 def upload_experiment(client: Any, exp: dict[str, Any], *, dataset_name: str = DEFAULT_DATASET,
-                      name: str | None = None, replace: bool = False) -> dict[str, Any]:
+                      name: str | None = None, replace: bool = False,
+                      now: dt.datetime | None = None) -> dict[str, Any]:
     """Create the experiment on the dataset and upload its runs and feedback.
 
     Every call is synchronous, so a rejected run or score raises instead of
     being dropped by a background queue; failures are collected and reported.
     """
     name = name or exp["name"]
-    shift = time_shift(exp)
+    shift = time_shift(exp, now=now)
     dataset, example_ids = sync_dataset(client, dataset_name, exp["examples"])
     if client.has_project(name):
         if not replace:

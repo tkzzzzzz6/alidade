@@ -273,20 +273,32 @@ def test_through_the_real_sdk(results, monkeypatch):
 def test_old_results_move_forward_but_keep_their_real_times(results):
     import datetime as dt
     exp = lu.build_experiment(results, QUESTIONS)
-    ran = exp["start"]
-    assert lu.time_shift(exp, now=exp["end"] + dt.timedelta(hours=1)) == dt.timedelta(0)
+    recent_now = exp["end"] + dt.timedelta(hours=1)
+    assert lu.time_shift(exp, now=recent_now) == dt.timedelta(0)
     later = exp["end"] + dt.timedelta(days=2)
     shift = lu.time_shift(exp, now=later)
     assert exp["end"] + shift == later - dt.timedelta(minutes=1)
 
+    # Recent run: uploaded without shifting or adding time-shift metadata
+    recent_client = FakeClient()
+    out_recent = lu.upload_experiment(recent_client, exp, now=recent_now)
+    assert out_recent["shifted"] == dt.timedelta(0)
+    assert "times_shifted" not in recent_client.projects["new-sub-on4"].metadata
+    assert "ran_at" not in recent_client.runs[0]["extra"]["metadata"]
+    assert recent_client.runs[0]["start_time"] == exp["rows"][0]["start"]
+
+    # Older run (>23h): shifted into LangSmith's 24h window while preserving each row's real start time
     client = FakeClient()
-    out = lu.upload_experiment(client, exp)              # the fixture is dated 2026-10-14 10:00
-    if out["shifted"]:
-        r0 = client.runs[0]
-        assert r0["extra"]["metadata"]["ran_at"] == ran.isoformat(timespec="seconds")
-        assert client.projects["new-sub-on4"].metadata["times_shifted"] is True
-        assert (r0["end_time"] - r0["start_time"]).total_seconds() == pytest.approx(20.0)
-        assert dt.datetime.now(dt.timezone.utc) - r0["start_time"] < dt.timedelta(hours=24)
+    out = lu.upload_experiment(client, exp, now=later)
+    assert out["shifted"] == shift
+    proj_meta = client.projects["new-sub-on4"].metadata
+    assert proj_meta["times_shifted"] is True
+    assert proj_meta["ran_from"] == exp["start"].isoformat(timespec="seconds")
+    for uploaded, row in zip(client.runs, exp["rows"]):
+        assert uploaded["extra"]["metadata"]["ran_at"] == row["start"].isoformat(timespec="seconds")
+    r0 = client.runs[0]
+    assert (r0["end_time"] - r0["start_time"]).total_seconds() == pytest.approx(20.0)
+    assert later - r0["start_time"] < dt.timedelta(hours=24)
 
 
 def test_scores_stay_inside_langsmiths_range_and_rejections_are_reported(results):
