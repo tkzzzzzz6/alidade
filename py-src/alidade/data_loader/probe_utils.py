@@ -412,10 +412,16 @@ def run_probe_on_duckdb(
         con = duckdb.connect()
         try:
             con.register("t", arrow)
-            result = con.execute(sql).fetch_arrow_table()
+            rel = con.sql(sql)
+            result = (
+                rel.to_arrow_table()
+                if hasattr(rel, "to_arrow_table")
+                else rel.fetch_arrow_table()
+            )
         finally:
             con.close()
     except Exception as exc:
+        logger.warning("probe compute failed for %s (%s)", source_table, type(exc).__name__)
         logger.debug("probe compute failed: %s", sql, exc_info=True)
         return {"error": f"probe compute failed: {exc}"}
 
