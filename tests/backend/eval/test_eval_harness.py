@@ -187,8 +187,16 @@ def test_question_file_is_consistent():
         if q.get("expect_ask"):
             assert q["category"] in ("clarify", "memory")
     for d in datasets.values():
-        if "file" in d:
+        if "generated_by" in d:
+            assert (EVAL_DIR / d["generated_by"]).is_file(), d["generated_by"]
+        elif "file" in d:
             assert (EVAL_DIR / d["file"]).exists(), d["file"]
+
+
+def test_missing_generated_dataset_points_to_generator():
+    spec = {"file": "data/nonexistent_generated.parquet", "generated_by": "data/make_large.py"}
+    with pytest.raises(FileNotFoundError, match="data/make_large.py"):
+        run_eval.load_table(spec, Path("."))
 
 
 # ── token accounting: provider cache hits, tokens before the first question ──

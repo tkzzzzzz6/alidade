@@ -80,6 +80,10 @@ def load_table(dataset: dict[str, Any], demos_dir: Path):
     import pandas as pd
     if "file" in dataset:
         path = EVAL_DIR / dataset["file"]
+        if not path.exists() and dataset.get("generated_by"):
+            raise FileNotFoundError(
+                f"{path} not found — generate it first with: python eval/{dataset['generated_by']}"
+            )
         if path.suffix == ".parquet":
             return pd.read_parquet(path)
         if dataset.get("raw"):
