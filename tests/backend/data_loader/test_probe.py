@@ -247,6 +247,14 @@ class TestProbeViaDuckDB:
         res = loader.probe([], {})
         assert "error" in res
 
+    def test_compute_error_logs_warning_and_returns_error(self, caplog):
+        import logging
+        loader = _FakeLoader(_sample_table())
+        with caplog.at_level(logging.WARNING, logger="alidade.data_loader.probe_utils"):
+            res = loader.probe(["db", "t"], {"columns": ["missing_col"]})
+        assert "error" in res
+        assert any("probe compute failed" in rec.message for rec in caplog.records)
+
 
 # ------------------------------------------------------------------
 # base class — no probe strategy opted in

@@ -116,9 +116,14 @@ def true_row_count(workspace: Any, table_name: str) -> int | None:
         return None
     try:
         import duckdb
-        return int(duckdb.sql(f"SELECT COUNT(*) FROM {src}").fetchone()[0])
-    except Exception:  # noqa: BLE001
-        logger.info("[bigdata] COUNT(*) failed for %s", table_name, exc_info=True)
+        con = duckdb.connect()
+        try:
+            return int(con.execute(f"SELECT COUNT(*) FROM {src}").fetchone()[0])
+        finally:
+            con.close()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[bigdata] COUNT(*) failed for %s (%s)", table_name, type(exc).__name__)
+        logger.debug("[bigdata] COUNT(*) traceback for %s", table_name, exc_info=True)
         return None
 
 
@@ -150,10 +155,15 @@ def read_for_summary(workspace: Any, table_name: str):
         return df.head(sample_rows()), total, len(df) > sample_rows()
     try:
         import duckdb
-        df = duckdb.sql(f"SELECT * FROM {src} LIMIT {sample_rows()}").df()
+        con = duckdb.connect()
+        try:
+            df = con.sql(f"SELECT * FROM {src} LIMIT {sample_rows()}").df()
+        finally:
+            con.close()
         return df, total, total > len(df)
-    except Exception:  # noqa: BLE001
-        logger.info("[bigdata] sample read failed for %s; loading fully", table_name, exc_info=True)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[bigdata] sample read failed for %s (%s); loading fully", table_name, type(exc).__name__)
+        logger.debug("[bigdata] sample read traceback for %s", table_name, exc_info=True)
         df = workspace.read_data_as_df(table_name)
         return df, total, False
 
@@ -179,13 +189,18 @@ def numeric_stats(workspace: Any, table_name: str, columns: list[str]) -> dict[s
         for i, c in enumerate(columns):
             q = '"' + c.replace('"', '""') + '"'
             parts += [f"min({q}) AS mn{i}", f"max({q}) AS mx{i}", f"avg({q}) AS av{i}"]
-        row = duckdb.sql(f"SELECT {', '.join(parts)} FROM {src}").fetchone()
+        con = duckdb.connect()
+        try:
+            row = con.execute(f"SELECT {', '.join(parts)} FROM {src}").fetchone()
+        finally:
+            con.close()
         out: dict[str, dict[str, float]] = {}
         for i, c in enumerate(columns):
             mn, mx, av = row[3 * i], row[3 * i + 1], row[3 * i + 2]
             if mn is not None:
                 out[c] = {"min": mn, "max": mx, "mean": av}
         return out
-    except Exception:  # noqa: BLE001 — non-numeric or odd column; skip stats
-        logger.info("[bigdata] numeric_stats failed for %s", table_name, exc_info=True)
+    except Exception as exc:  # noqa: BLE001 — non-numeric or odd column; skip stats
+        logger.warning("[bigdata] numeric_stats failed for %s (%s)", table_name, type(exc).__name__)
+        logger.debug("[bigdata] numeric_stats traceback for %s", table_name, exc_info=True)
         return {}

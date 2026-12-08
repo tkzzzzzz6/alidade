@@ -138,3 +138,25 @@ def test_generate_data_summary_large_table_without_loading(big):
     ws, _ = big
     out = generate_data_summary([{"name": "big"}], workspace=ws)
     assert "300,000 rows" in out and "large table" in out
+
+
+def test_numeric_stats_failure_logs_warning(big, caplog):
+    import logging
+    ws, _ = big
+    with caplog.at_level(logging.WARNING, logger="alidade.analyst.engine.table_access"):
+        out = table_access.numeric_stats(ws, "big", ["nonexistent_column"])
+    assert out == {}
+    assert any("numeric_stats failed" in rec.message for rec in caplog.records)
+
+
+def test_concurrent_table_access_calls_are_thread_safe(big):
+    from concurrent.futures import ThreadPoolExecutor
+    ws, df = big
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [
+            pool.submit(table_access.numeric_stats, ws, "big", ["qty", "price"])
+            for _ in range(8)
+        ]
+        results = [f.result() for f in futures]
+    assert all(r["qty"]["max"] == df["qty"].max() for r in results)
+
