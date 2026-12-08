@@ -19,6 +19,7 @@ jobs:
   build:
     name: build ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -44,12 +45,26 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
-          cache: yarn
+          node-version: "24"
+
+      # The repo ships a Yarn 4 (berry) lockfile; the runner's preinstalled yarn
+      # is 1.x. Corepack honours `packageManager` in package.json.
+      - name: Enable Corepack (Yarn 4)
+        run: |
+          corepack enable
+          yarn --version
+
+      - name: Restore Yarn cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.yarn/berry/cache
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: |
+            yarn-${{ runner.os }}-
 
       - name: Build frontend
         run: |
-          yarn install --frozen-lockfile
+          yarn install --immutable
           yarn build
 
       # ---- python + pywebview backend ---------------------------------------
@@ -84,9 +99,11 @@ jobs:
         run: pyinstaller packaging/alidade.spec --noconfirm
 
       # ---- package the dist/ folder into one archive ------------------------
+      # Both branches keep the top-level `Alidade/` folder so the three platform
+      # archives unpack to the same layout.
       - name: Archive (Windows)
         if: runner.os == 'Windows'
-        run: Compress-Archive -Path dist/Alidade/* -DestinationPath "${{ matrix.asset }}-${{ github.ref_name }}.zip"
+        run: Compress-Archive -Path dist/Alidade -DestinationPath "${{ matrix.asset }}-${{ github.ref_name }}.zip"
         shell: pwsh
 
       - name: Archive (Unix)
