@@ -97,6 +97,7 @@ datasets:
   # (the parquet is git-ignored). Used by the `bigdata` questions.
   bigsales:
     file: data/large_sales.parquet
+    generated_by: data/make_large.py
     table: large_sales
 
 questions:
