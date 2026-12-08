@@ -68,22 +68,32 @@ def workspace(tmp_path):
     return _MinimalWorkspace(str(tmp_path))
 
 
-def _docker_available() -> bool:
-    """Return True if Docker CLI is present and the daemon is reachable."""
+def _docker_available(image: str | None = None) -> bool:
+    """Return True if Docker daemon is reachable and the sandbox image exists locally."""
+    from alidade.sandbox.docker_sandbox import DEFAULT_DOCKER_IMAGE
+
+    target_image = image or DEFAULT_DOCKER_IMAGE
     try:
-        proc = subprocess.run(
+        info = subprocess.run(
             ["docker", "info"],
             capture_output=True,
             timeout=10,
         )
-        return proc.returncode == 0
+        if info.returncode != 0:
+            return False
+        inspect_proc = subprocess.run(
+            ["docker", "image", "inspect", target_image],
+            capture_output=True,
+            timeout=10,
+        )
+        return inspect_proc.returncode == 0
     except Exception:
         return False
 
 
 skip_no_docker = pytest.mark.skipif(
     not _docker_available(),
-    reason="Docker is not available",
+    reason="Docker daemon or sandbox image is not available",
 )
 
 
@@ -292,6 +302,29 @@ class TestDockerSandboxNoDocker:
         result = sb.run_python_code(SIMPLE_TRANSFORM, workspace, "output_df")
         assert result["status"] == "error"
         assert "not installed" in result["content"].lower() or "docker" in result["content"].lower()
+
+    def test_docker_available_false_when_image_not_built(self, monkeypatch):
+        """A running Docker daemon without the sandbox image built locally
+        (such as GitHub Actions ubuntu-latest) must report unavailable."""
+        from types import SimpleNamespace
+
+        def fake_run(cmd, **kwargs):
+            if cmd[:2] == ["docker", "info"]:
+                return SimpleNamespace(returncode=0)
+            if cmd[:3] == ["docker", "image", "inspect"]:
+                return SimpleNamespace(returncode=1)
+            raise AssertionError(f"unexpected command: {cmd}")
+
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        assert _docker_available("alidade-sandbox") is False
+
+    def test_docker_available_true_when_daemon_and_image_present(self, monkeypatch):
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(
+            subprocess, "run", lambda cmd, **kwargs: SimpleNamespace(returncode=0)
+        )
+        assert _docker_available("alidade-sandbox") is True
 
 
 # ===================================================================

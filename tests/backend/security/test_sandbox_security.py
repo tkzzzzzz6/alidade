@@ -39,17 +39,27 @@ def workspace(tmp_path):
     return _MinimalWorkspace(str(tmp_path))
 
 
-def _docker_available() -> bool:
+def _docker_available(image: str | None = None) -> bool:
+    from alidade.sandbox.docker_sandbox import DEFAULT_DOCKER_IMAGE
+
+    target_image = image or DEFAULT_DOCKER_IMAGE
     try:
-        proc = subprocess.run(["docker", "info"], capture_output=True, timeout=10)
-        return proc.returncode == 0
+        info = subprocess.run(["docker", "info"], capture_output=True, timeout=10)
+        if info.returncode != 0:
+            return False
+        inspect_proc = subprocess.run(
+            ["docker", "image", "inspect", target_image],
+            capture_output=True,
+            timeout=10,
+        )
+        return inspect_proc.returncode == 0
     except Exception:
         return False
 
 
 skip_no_docker = pytest.mark.skipif(
     not _docker_available(),
-    reason="Docker is not available",
+    reason="Docker daemon or sandbox image is not available",
 )
 
 
